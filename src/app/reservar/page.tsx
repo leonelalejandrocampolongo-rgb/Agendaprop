@@ -147,36 +147,58 @@ export default function ReservarPage() {
       <main className="flex-1 mx-auto max-w-lg px-6 py-16 text-center">
         <div className="rounded-2xl border border-dustypink/40 bg-champagne p-8">
           <h1 className="text-2xl font-semibold text-cocoa">
-            {selectedService.isPack ? "¡Pack solicitado!" : "¡Turno reservado!"}
+            {selectedService.isPack
+              ? "¡Casi listo! Confirmá tu pack con la seña"
+              : "¡Casi listo! Confirmá tu turno con la seña"}
           </h1>
           <p className="mt-3 text-taupe">
             {selectedService.isPack
-              ? "Te esperamos para tu primera sesión de "
-              : "Te esperamos para tu turno de "}
+              ? "Separamos tu primera sesión de "
+              : "Separamos tu turno de "}
             <strong>{selectedService.name}</strong>
             {selectedService.isPack && ` (1/${selectedService.packSessionsCount})`}
           </p>
           <p className="mt-1 text-taupe">
             {formatDateLong(date)}, {selectedSlot.start} hs
           </p>
+
+          <p className="mt-4 text-sm font-medium text-cocoa">
+            Todavía falta un paso: tu{" "}
+            {selectedService.isPack ? "pack" : "turno"} queda pendiente hasta
+            que recibamos la seña.
+          </p>
+
+          <div className="mt-3 rounded-xl bg-white p-4 text-sm text-cocoa text-left">
+            <p>
+              <strong>Seña (50%):</strong>{" "}
+              {formatPrice(selectedService.priceCents / 2)}
+            </p>
+            <p>
+              <strong>Alias:</strong> {settings?.depositAlias}
+            </p>
+            <p>
+              <strong>Titular:</strong> {settings?.depositAccountHolder}
+            </p>
+          </div>
+
           <p className="mt-4 text-sm text-taupe">
-            {selectedService.isPack
-              ? "Te vamos a confirmar el pack y tu primera sesión a la brevedad."
-              : "Te vamos a confirmar el turno a la brevedad."}{" "}
-            Si necesitás cancelar o reprogramar, contactanos.
+            Una vez que hagas la transferencia, mandame el comprobante por
+            WhatsApp para confirmar{" "}
+            {selectedService.isPack ? "el pack" : "el turno"}. Si necesitás
+            cancelar o reprogramar, contactanos.
           </p>
 
           {BUSINESS_WHATSAPP_NUMBER && (
             <a
               href={buildWhatsAppLink(
                 BUSINESS_WHATSAPP_NUMBER,
-                `Hola! Soy ${clientName || "una clienta"} y acabo de reservar un turno de ${selectedService.name} para el ${formatDateLong(date)} a las ${selectedSlot.start} hs. ¡Gracias!`,
+                `Hola! Soy ${clientName || "una clienta"}, te mando el comprobante de la seña de mi turno de ${selectedService.name} para el ${formatDateLong(date)} a las ${selectedSlot.start} hs.`,
               )}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-block mt-6 rounded-full bg-emerald-600 px-6 py-2.5 text-white text-sm font-medium hover:bg-emerald-700"
             >
-              Avisar por WhatsApp
+              Enviar comprobante por WhatsApp
             </a>
           )}
 
