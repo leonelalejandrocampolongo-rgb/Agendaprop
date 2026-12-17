@@ -72,11 +72,18 @@ export function appointmentBalanceCents(db: DbShape, appointment: Appointment): 
   return Math.max(0, resolveAppointmentPriceCents(db, appointment) - appointmentPaidCents(db, appointment));
 }
 
-/** Resumen abonado/saldo de un turno suelto, listo para mandar al cliente/UI. */
+/**
+ * Resumen abonado/saldo de un turno suelto, listo para mandar al
+ * cliente/UI. Una sesión de pack (packId != null) no tiene saldo propio:
+ * su dinero se maneja enteramente a nivel del pack (packPayments), nunca
+ * acá — devolver 0/0 evita mostrar el precio del pack completo como si
+ * fuera el saldo pendiente de una sola sesión.
+ */
 export function appointmentPaymentSummary(
   db: DbShape,
   appointment: Appointment,
 ): { paidCents: number; balanceCents: number } {
+  if (appointment.packId != null) return { paidCents: 0, balanceCents: 0 };
   const paidCents = appointmentPaidCents(db, appointment);
   return {
     paidCents,
@@ -125,6 +132,9 @@ export function registerPayment(
   if (targetType === "APPOINTMENT") {
     const appointment = db.appointments.find((a) => a.id === targetId);
     if (!appointment) throw new PaymentError("Turno no encontrado.");
+    if (appointment.packId != null) {
+      throw new PaymentError("Esta sesión pertenece a un pack: registrá el pago desde la página del pack.");
+    }
     const { balanceCents } = appointmentPaymentSummary(db, appointment);
     if (input.amountCents > balanceCents) {
       throw new PaymentError("El monto supera el saldo pendiente del turno.");

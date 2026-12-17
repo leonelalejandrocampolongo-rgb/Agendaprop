@@ -62,11 +62,15 @@ export function AppointmentDetailModal({ appointment, onClose, onChanged }: Prop
   const [editNotes, setEditNotes] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
 
+  const isPackSession = appointment.packId != null;
+
   useEffect(() => {
+    // Una sesión de pack no tiene pagos propios: se manejan desde el pack.
+    if (isPackSession) return;
     fetch(`/api/admin/appointments/${appointment.id}/payments`)
       .then((r) => r.json())
       .then((data) => setPayments(data.payments ?? []));
-  }, [appointment.id]);
+  }, [appointment.id, isPackSession]);
 
   async function patch(body: Record<string, unknown>) {
     setSaving(true);
@@ -216,16 +220,25 @@ export function AppointmentDetailModal({ appointment, onClose, onChanged }: Prop
           )}
         </div>
 
-        <div className="rounded-xl bg-nude/50 p-3 flex items-center justify-between text-sm">
-          <span className="text-emerald-700 font-medium">Abonado: {formatPrice(paidCents)}</span>
-          {balanceCents > 0 ? (
-            <span className="text-orange-600 font-medium">Saldo: {formatPrice(balanceCents)}</span>
-          ) : (
-            <span className="text-emerald-700 font-medium">Pagado ✓</span>
-          )}
-        </div>
+        {isPackSession ? (
+          <div className="rounded-xl bg-nude/50 p-3 text-sm text-taupe">
+            Sesión de pack · el pago se maneja desde la página del pack.{" "}
+            <Link href={`/admin/packs/${appointment.packId}`} className="text-gold-dark hover:underline">
+              Ver pack →
+            </Link>
+          </div>
+        ) : (
+          <div className="rounded-xl bg-nude/50 p-3 flex items-center justify-between text-sm">
+            <span className="text-emerald-700 font-medium">Abonado: {formatPrice(paidCents)}</span>
+            {balanceCents > 0 ? (
+              <span className="text-orange-600 font-medium">Saldo: {formatPrice(balanceCents)}</span>
+            ) : (
+              <span className="text-emerald-700 font-medium">Pagado ✓</span>
+            )}
+          </div>
+        )}
 
-        {payments === null ? (
+        {!isPackSession && (payments === null ? (
           <p className="text-xs text-taupe">Cargando pagos…</p>
         ) : payments.length > 0 ? (
           <ul className="divide-y divide-nude text-sm rounded-lg border border-nude">
@@ -308,7 +321,7 @@ export function AppointmentDetailModal({ appointment, onClose, onChanged }: Prop
           </ul>
         ) : (
           <p className="text-xs text-taupe">Todavía no se registró ningún pago.</p>
-        )}
+        ))}
 
         {registering ? (
           <div className="space-y-2 rounded-lg bg-nude/50 p-3">
@@ -416,17 +429,19 @@ export function AppointmentDetailModal({ appointment, onClose, onChanged }: Prop
                 <option value="COMPLETED">Completado</option>
                 <option value="CANCELLED">Cancelado</option>
               </select>
-              <button
-                onClick={() => setRegistering(true)}
-                disabled={saving}
-                className="rounded-full border border-taupe/30 px-3 py-2 text-sm text-taupe hover:border-gold-light disabled:opacity-50"
-              >
-                Registrar pago
-              </button>
+              {!isPackSession && (
+                <button
+                  onClick={() => setRegistering(true)}
+                  disabled={saving}
+                  className="rounded-full border border-taupe/30 px-3 py-2 text-sm text-taupe hover:border-gold-light disabled:opacity-50"
+                >
+                  Registrar pago
+                </button>
+              )}
               <button
                 onClick={() => setRescheduling(true)}
                 disabled={saving}
-                className="rounded-full border border-taupe/30 px-3 py-2 text-sm text-taupe hover:border-gold-light disabled:opacity-50"
+                className={`rounded-full border border-taupe/30 px-3 py-2 text-sm text-taupe hover:border-gold-light disabled:opacity-50 ${isPackSession ? "col-span-2" : ""}`}
               >
                 Reprogramar
               </button>

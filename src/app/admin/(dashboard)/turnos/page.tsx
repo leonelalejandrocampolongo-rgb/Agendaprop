@@ -163,14 +163,23 @@ export default function TurnosPage() {
                   )}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 rounded-lg bg-nude/40 px-3 py-2 text-sm">
-                  <span className="text-emerald-700 font-medium">Abonado: {formatPrice(a.paidCents)}</span>
-                  {a.balanceCents > 0 ? (
-                    <span className="text-orange-600 font-medium">Saldo: {formatPrice(a.balanceCents)}</span>
-                  ) : (
-                    <span className="text-emerald-700 font-medium">Pagado ✓</span>
-                  )}
-                </div>
+                {a.packId != null ? (
+                  <div className="rounded-lg bg-nude/40 px-3 py-2 text-sm text-taupe">
+                    Sesión de pack ·{" "}
+                    <Link href={`/admin/packs/${a.packId}`} className="text-gold-dark hover:underline">
+                      Ver pago del pack →
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-nude/40 px-3 py-2 text-sm">
+                    <span className="text-emerald-700 font-medium">Abonado: {formatPrice(a.paidCents)}</span>
+                    {a.balanceCents > 0 ? (
+                      <span className="text-orange-600 font-medium">Saldo: {formatPrice(a.balanceCents)}</span>
+                    ) : (
+                      <span className="text-emerald-700 font-medium">Pagado ✓</span>
+                    )}
+                  </div>
+                )}
 
                 {a.archivedAt ? (
                   <button

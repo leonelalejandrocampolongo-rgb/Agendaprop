@@ -39,6 +39,32 @@ function makeAppointment(overrides: Partial<Appointment> = {}): Appointment {
   };
 }
 
+describe("sesiones de pack no tienen saldo propio", () => {
+  it("appointmentPaymentSummary devuelve 0/0 aunque priceCentsAtBooking tenga el precio del pack completo", () => {
+    // schedulePackSession congela priceCentsAtBooking = precio del SERVICIO
+    // del pack (ej. $135.000 el pack completo), nunca el de una sesión
+    // individual. Esto no debe mostrarse como saldo pendiente de la sesión.
+    const db = makeDb([]);
+    const session = makeAppointment({ packId: "pack-1", packSessionNumber: 1, priceCentsAtBooking: 13500000 });
+    db.appointments.push(session);
+
+    const summary = appointmentPaymentSummary(db, session);
+    assert.equal(summary.paidCents, 0);
+    assert.equal(summary.balanceCents, 0);
+  });
+
+  it("rechaza registrar un pago directo sobre una sesión de pack", () => {
+    const db = makeDb([]);
+    const session = makeAppointment({ packId: "pack-1", packSessionNumber: 1, priceCentsAtBooking: 13500000 });
+    db.appointments.push(session);
+
+    assert.throws(
+      () => registerPayment(db, "APPOINTMENT", session.id, { amountCents: 100000, date: futureDate(0), method: "CASH" }),
+      PaymentError,
+    );
+  });
+});
+
 describe("registerPayment (turno suelto)", () => {
   it("acumula pagos sucesivos en vez de pisarlos", () => {
     const service = makeService({ priceCents: 4500000 });

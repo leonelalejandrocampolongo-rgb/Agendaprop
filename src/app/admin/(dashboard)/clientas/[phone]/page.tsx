@@ -19,6 +19,8 @@ type AppointmentItem = {
   service: { id: string; name: string; priceCents: number } | null;
   paidCents: number;
   balanceCents: number;
+  /** Si no es null, esta sesión pertenece a un pack: su pago se maneja desde el pack. */
+  packId: string | null;
 };
 
 type PackItem = {
@@ -111,9 +113,10 @@ export default function ClientFichaPage({
     if (!client) return [];
     const options: AccountOption[] = [];
     for (const a of client.appointments) {
+      // Una sesión de pack no tiene saldo propio (se maneja desde el pack).
       // Un turno cancelado con plata abonada sigue siendo un origen válido:
       // es justamente el caso de uso principal de un traslado.
-      if (a.paidCents <= 0) continue;
+      if (a.packId != null || a.paidCents <= 0) continue;
       const cancelled = a.status === "CANCELLED" ? " (cancelado)" : "";
       options.push({
         type: "APPOINTMENT",
@@ -137,7 +140,7 @@ export default function ClientFichaPage({
     if (!client) return [];
     const options: AccountOption[] = [];
     for (const a of client.appointments) {
-      if (a.status === "CANCELLED") continue;
+      if (a.status === "CANCELLED" || a.packId != null) continue;
       options.push({
         type: "APPOINTMENT",
         id: a.id,
@@ -539,14 +542,23 @@ function AppointmentRow({ appointment: a }: { appointment: AppointmentItem }) {
         <StatusBadge status={a.status} />
       </div>
       <p className="text-sm text-taupe">{a.service?.name ?? "Servicio eliminado"}</p>
-      <div className="mt-2 flex items-center justify-between text-sm">
-        <span className="text-emerald-700 font-medium">Abonado: {formatPrice(a.paidCents)}</span>
-        {a.balanceCents > 0 ? (
-          <span className="text-orange-600 font-medium">Saldo: {formatPrice(a.balanceCents)}</span>
-        ) : (
-          <span className="text-emerald-700 font-medium">Pagado ✓</span>
-        )}
-      </div>
+      {a.packId != null ? (
+        <p className="mt-2 text-sm text-taupe">
+          Sesión de pack ·{" "}
+          <Link href={`/admin/packs/${a.packId}`} className="text-gold-dark hover:underline">
+            Ver pago del pack →
+          </Link>
+        </p>
+      ) : (
+        <div className="mt-2 flex items-center justify-between text-sm">
+          <span className="text-emerald-700 font-medium">Abonado: {formatPrice(a.paidCents)}</span>
+          {a.balanceCents > 0 ? (
+            <span className="text-orange-600 font-medium">Saldo: {formatPrice(a.balanceCents)}</span>
+          ) : (
+            <span className="text-emerald-700 font-medium">Pagado ✓</span>
+          )}
+        </div>
+      )}
     </li>
   );
 }

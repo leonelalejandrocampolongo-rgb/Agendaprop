@@ -14,6 +14,8 @@ export type CalendarAppointment = {
   notes: string | null;
   paidCents: number;
   balanceCents: number;
+  /** Si no es null, este turno es una sesión de un pack: sus pagos se manejan desde el pack, no acá. */
+  packId: string | null;
   archivedAt: string | null;
   service: { id: string; name: string; priceCents: number } | null;
 };
