@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
-import { requireAdminSession, unauthorized } from "@/lib/api-helpers";
+import { z } from "zod";
+import { getDb, mutateDb } from "@/lib/db";
+import { badRequest, requireAdminSession, unauthorized } from "@/lib/api-helpers";
 import { appointmentPaymentSummary } from "@/lib/payments";
+import { AdminAppointmentError, createAdminAppointment } from "@/lib/admin-appointments";
 
 export async function GET(request: NextRequest) {
   if (!(await requireAdminSession())) return unauthorized();
@@ -42,4 +44,65 @@ export async function GET(request: NextRequest) {
     );
 
   return NextResponse.json({ appointments: withService });
+}
+
+const createSchema = z.object({
+  serviceId: z.string().min(1),
+  clientName: z.string().trim().min(2),
+  clientPhone: z.string().trim().min(6),
+  clientEmail: z.union([z.literal(""), z.string().trim().email()]).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z.string().regex(/^\d{2}:\d{2}$/),
+  priceCentsOverride: z.coerce.number().int().min(0).optional(),
+  durationMinutesOverride: z.coerce.number().int().min(5).max(600).optional(),
+  status: z.enum(["PENDING", "CONFIRMED", "CANCELLED", "COMPLETED"]).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  depositPaidCents: z.coerce.number().int().min(0).optional(),
+  depositMethod: z.enum(["CASH", "TRANSFER", "MERCADOPAGO", "OTHER"]).optional(),
+});
+
+export async function POST(request: NextRequest) {
+  if (!(await requireAdminSession())) return unauthorized();
+
+  const json = await request.json().catch(() => null);
+  const parsed = createSchema.safeParse(json);
+  if (!parsed.success) return badRequest("Datos inválidos", parsed.error.flatten());
+  const data = parsed.data;
+
+  try {
+    const appointment = await mutateDb((db) =>
+      createAdminAppointment(db, {
+        serviceId: data.serviceId,
+        clientName: data.clientName,
+        clientPhone: data.clientPhone,
+        clientEmail: data.clientEmail || null,
+        date: data.date,
+        startTime: data.startTime,
+        priceCentsOverride: data.priceCentsOverride,
+        durationMinutesOverride: data.durationMinutesOverride,
+        status: data.status,
+        notes: data.notes || null,
+        depositPaidCents: data.depositPaidCents,
+        depositMethod: data.depositMethod,
+      }),
+    );
+
+    const db = await getDb();
+    return NextResponse.json(
+      {
+        appointment: {
+          ...appointment,
+          service: db.services.find((s) => s.id === appointment.serviceId) ?? null,
+          ...appointmentPaymentSummary(db, appointment),
+        },
+      },
+      { status: 201 },
+    );
+  } catch (err) {
+    if (err instanceof AdminAppointmentError) {
+      const status = err.reason === "SLOT_TAKEN" ? 409 : 400;
+      return NextResponse.json({ error: err.message }, { status });
+    }
+    throw err;
+  }
 }

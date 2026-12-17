@@ -126,6 +126,69 @@ export function getAvailableSlots({
   return slots;
 }
 
+/**
+ * True si el rango [startTime,endTime) en `date` cae dentro del horario de
+ * atención, no choca con un bloqueo puntual ni con otro turno (con margen),
+ * sin depender de la duración configurada de ningún servicio. A diferencia
+ * de `isSlotStillAvailable` (que arma una grilla de slots a partir de
+ * `service.durationMinutes`), sirve para validar un turno con una duración
+ * puntual distinta a la del catálogo (p. ej. un turno de admin con
+ * precio/duración pisados solo para esa reserva).
+ */
+export function isTimeRangeAvailable({
+  db,
+  date,
+  startTime,
+  endTime,
+  bufferMinutes,
+  excludeAppointmentId,
+}: {
+  db: DbShape;
+  date: string;
+  startTime: string;
+  endTime: string;
+  bufferMinutes?: number | null;
+  excludeAppointmentId?: string;
+}): boolean {
+  const start = timeToMinutes(startTime);
+  const end = timeToMinutes(endTime);
+  if (end <= start) return false;
+
+  const dayOfWeek = dayOfWeekFromDateString(date);
+  const dayRanges = db.weeklyAvailability
+    .filter((w) => w.dayOfWeek === dayOfWeek)
+    .map((w) => ({ start: timeToMinutes(w.startTime), end: timeToMinutes(w.endTime) }));
+  const withinBusinessHours = dayRanges.some((r) => start >= r.start && end <= r.end);
+  if (!withinBusinessHours) return false;
+
+  const today = todayDateString();
+  if (date < today) return false;
+  if (date === today && start < nowMinutesOfDay()) return false;
+
+  const blockedForDate = db.blockedDates.filter((b) => b.date === date);
+  if (blockedForDate.some((b) => !b.startTime || !b.endTime)) return false;
+  const blockedRanges = blockedForDate.map((b) => ({
+    start: timeToMinutes(b.startTime as string),
+    end: timeToMinutes(b.endTime as string),
+  }));
+
+  const buffer = bufferMinutes ?? db.settings?.bufferMinutes ?? DEFAULT_BUFFER_MINUTES;
+  const busyRanges = db.appointments
+    .filter(
+      (a) =>
+        a.date === date &&
+        a.id !== excludeAppointmentId &&
+        (a.status === "PENDING" || a.status === "CONFIRMED"),
+    )
+    .map((a) => ({
+      start: timeToMinutes(a.startTime) - buffer,
+      end: timeToMinutes(a.endTime) + buffer,
+    }));
+
+  const blockingRanges = [...blockedRanges, ...busyRanges];
+  return !blockingRanges.some((b) => rangesOverlap(start, end, b.start, b.end));
+}
+
 /** True si un nuevo turno [startTime,endTime) en `date` no pisa otro existente. */
 export function isSlotStillAvailable({
   db,

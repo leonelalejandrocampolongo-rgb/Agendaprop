@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { dayOfWeekFromDateString, minutesToTime, timeToMinutes, todayDateString } from "@/lib/availability";
 import {
   addDays,
@@ -16,6 +16,7 @@ import {
 } from "@/lib/calendar";
 import { DAY_NAMES, MONTH_NAMES } from "@/lib/format";
 import { AppointmentDetailModal } from "@/components/admin/appointment-detail-modal";
+import { NewAppointmentModal } from "@/components/admin/new-appointment-modal";
 
 type WeeklyRange = { id: string; dayOfWeek: number; startTime: string; endTime: string };
 
@@ -41,6 +42,7 @@ export default function CalendarioPage() {
   const [weekly, setWeekly] = useState<WeeklyRange[] | null>(null);
   const [appointments, setAppointments] = useState<CalendarAppointment[] | null>(null);
   const [selected, setSelected] = useState<CalendarAppointment | null>(null);
+  const [creatingSlot, setCreatingSlot] = useState<{ date: string; startTime: string } | null>(null);
   const today = todayDateString();
 
   useEffect(() => {
@@ -205,6 +207,7 @@ export default function CalendarioPage() {
           weeklyByDay={weeklyByDay}
           appointmentsByDate={appointmentsByDate}
           onSelect={setSelected}
+          onCreateAt={(date, startTime) => setCreatingSlot({ date, startTime })}
         />
       )}
 
@@ -220,6 +223,18 @@ export default function CalendarioPage() {
           appointment={selected}
           onClose={() => setSelected(null)}
           onChanged={loadAppointments}
+        />
+      )}
+
+      {creatingSlot && (
+        <NewAppointmentModal
+          date={creatingSlot.date}
+          startTime={creatingSlot.startTime}
+          onClose={() => setCreatingSlot(null)}
+          onCreated={() => {
+            loadAppointments();
+            setCreatingSlot(null);
+          }}
         />
       )}
     </div>
@@ -241,12 +256,14 @@ function TimeGrid({
   weeklyByDay,
   appointmentsByDate,
   onSelect,
+  onCreateAt,
 }: {
   dates: string[];
   today: string;
   weeklyByDay: Map<number, WeeklyRange[]>;
   appointmentsByDate: Map<string, CalendarAppointment[]>;
   onSelect: (a: CalendarAppointment) => void;
+  onCreateAt: (date: string, startTime: string) => void;
 }) {
   const visibleWeeklyRanges = dates.flatMap((d) => weeklyByDay.get(dayOfWeekFromDateString(d)) ?? []);
   const visibleAppointments = dates.flatMap((d) => appointmentsByDate.get(d) ?? []);
@@ -281,75 +298,150 @@ function TimeGrid({
           </div>
         </div>
 
-        {dates.map((date) => {
-          const dayRanges = weeklyByDay.get(dayOfWeekFromDateString(date)) ?? [];
-          const segments = closedSegments(dayRanges, startMinutes, endMinutes);
-          const dayAppointments = appointmentsByDate.get(date) ?? [];
-          const positioned = layoutDayAppointments(dayAppointments, startMinutes);
-          const isToday = date === today;
-          const [, , d] = date.split("-");
+        {dates.map((date) => (
+          <DayColumn
+            key={date}
+            date={date}
+            isToday={date === today}
+            dayRanges={weeklyByDay.get(dayOfWeekFromDateString(date)) ?? []}
+            dayAppointments={appointmentsByDate.get(date) ?? []}
+            hourMarks={hourMarks}
+            startMinutes={startMinutes}
+            endMinutes={endMinutes}
+            totalHeight={totalHeight}
+            nowMinutes={nowMinutes}
+            onSelect={onSelect}
+            onCreateAt={onCreateAt}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
 
-          return (
-            <div key={date} className="flex-1 min-w-[140px] border-r border-nude last:border-r-0">
-              <div
-                className={`h-12 border-b border-nude flex flex-col items-center justify-center ${
-                  isToday ? "bg-gold/10" : ""
-                }`}
-              >
-                <span className="text-xs text-taupe">{DAY_NAMES[dayOfWeekFromDateString(date)].slice(0, 3)}</span>
-                <span className={`text-sm font-medium ${isToday ? "text-gold-dark" : "text-cocoa"}`}>
-                  {Number(d)}
-                </span>
-              </div>
-              <div className="relative" style={{ height: totalHeight }}>
-                {hourMarks.map((m) => (
-                  <div
-                    key={m}
-                    className="absolute left-0 right-0 border-t border-nude/70"
-                    style={{ top: (m - startMinutes) * PX_PER_MIN }}
-                  />
-                ))}
-                {segments.map((seg, i) => (
-                  <div
-                    key={i}
-                    className="absolute left-0 right-0 bg-taupe/10"
-                    style={{
-                      top: (seg.start - startMinutes) * PX_PER_MIN,
-                      height: (seg.end - seg.start) * PX_PER_MIN,
-                    }}
-                  />
-                ))}
-                {isToday && nowMinutes >= startMinutes && nowMinutes <= endMinutes && (
-                  <div
-                    className="absolute left-0 right-0 border-t-2 border-red-500 z-10"
-                    style={{ top: (nowMinutes - startMinutes) * PX_PER_MIN }}
-                  >
-                    <span className="absolute -left-1 -top-1 w-2 h-2 rounded-full bg-red-500" />
-                  </div>
-                )}
-                {positioned.map(({ appt, column, columnCount, topMinutes, heightMinutes }) => (
-                  <button
-                    key={appt.id}
-                    onClick={() => onSelect(appt)}
-                    className={`absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-left text-xs leading-tight hover:brightness-95 ${STATUS_BLOCK_CLASSES[appt.status]}`}
-                    style={{
-                      top: topMinutes * PX_PER_MIN,
-                      height: heightMinutes * PX_PER_MIN - 2,
-                      left: `${(column / columnCount) * 100}%`,
-                      width: `${100 / columnCount}%`,
-                    }}
-                  >
-                    <p className="font-medium truncate">{appt.clientName}</p>
-                    <p className="truncate">{appt.service?.name ?? "—"}</p>
-                    <p className="truncate">
-                      {appt.startTime}–{appt.endTime}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+function DayColumn({
+  date,
+  isToday,
+  dayRanges,
+  dayAppointments,
+  hourMarks,
+  startMinutes,
+  endMinutes,
+  totalHeight,
+  nowMinutes,
+  onSelect,
+  onCreateAt,
+}: {
+  date: string;
+  isToday: boolean;
+  dayRanges: WeeklyRange[];
+  dayAppointments: CalendarAppointment[];
+  hourMarks: number[];
+  startMinutes: number;
+  endMinutes: number;
+  totalHeight: number;
+  nowMinutes: number;
+  onSelect: (a: CalendarAppointment) => void;
+  onCreateAt: (date: string, startTime: string) => void;
+}) {
+  const [hoverMinutes, setHoverMinutes] = useState<number | null>(null);
+  const segments = closedSegments(dayRanges, startMinutes, endMinutes);
+  const positioned = layoutDayAppointments(dayAppointments, startMinutes);
+  const [, , d] = date.split("-");
+
+  function minutesFromEvent(e: MouseEvent<HTMLDivElement>): number {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const offsetY = e.clientY - rect.top;
+    const raw = startMinutes + offsetY / PX_PER_MIN;
+    const rounded = Math.round(raw / 15) * 15;
+    return Math.min(Math.max(rounded, startMinutes), endMinutes - 15);
+  }
+
+  function isOccupied(minutes: number): boolean {
+    const relative = minutes - startMinutes;
+    const inAppointment = positioned.some(
+      (p) => relative >= p.topMinutes && relative < p.topMinutes + p.heightMinutes,
+    );
+    const inClosedSegment = segments.some((seg) => minutes >= seg.start && minutes < seg.end);
+    return inAppointment || inClosedSegment;
+  }
+
+  return (
+    <div className="flex-1 min-w-[140px] border-r border-nude last:border-r-0">
+      <div
+        className={`h-12 border-b border-nude flex flex-col items-center justify-center ${
+          isToday ? "bg-gold/10" : ""
+        }`}
+      >
+        <span className="text-xs text-taupe">{DAY_NAMES[dayOfWeekFromDateString(date)].slice(0, 3)}</span>
+        <span className={`text-sm font-medium ${isToday ? "text-gold-dark" : "text-cocoa"}`}>{Number(d)}</span>
+      </div>
+      <div
+        className="relative cursor-pointer"
+        style={{ height: totalHeight }}
+        onMouseMove={(e) => setHoverMinutes(minutesFromEvent(e))}
+        onMouseLeave={() => setHoverMinutes(null)}
+        onClick={(e) => {
+          const minutes = minutesFromEvent(e);
+          if (isOccupied(minutes)) return;
+          onCreateAt(date, minutesToTime(minutes));
+        }}
+      >
+        {hourMarks.map((m) => (
+          <div
+            key={m}
+            className="absolute left-0 right-0 border-t border-nude/70"
+            style={{ top: (m - startMinutes) * PX_PER_MIN }}
+          />
+        ))}
+        {segments.map((seg, i) => (
+          <div
+            key={i}
+            className="absolute left-0 right-0 bg-taupe/10"
+            style={{
+              top: (seg.start - startMinutes) * PX_PER_MIN,
+              height: (seg.end - seg.start) * PX_PER_MIN,
+            }}
+          />
+        ))}
+        {isToday && nowMinutes >= startMinutes && nowMinutes <= endMinutes && (
+          <div
+            className="absolute left-0 right-0 border-t-2 border-red-500 z-10"
+            style={{ top: (nowMinutes - startMinutes) * PX_PER_MIN }}
+          >
+            <span className="absolute -left-1 -top-1 w-2 h-2 rounded-full bg-red-500" />
+          </div>
+        )}
+        {hoverMinutes != null && !isOccupied(hoverMinutes) && (
+          <div
+            className="absolute left-0.5 right-0.5 rounded-md border border-dashed border-gold-dark bg-gold/10 flex items-center justify-center pointer-events-none z-10"
+            style={{ top: (hoverMinutes - startMinutes) * PX_PER_MIN, height: 15 * PX_PER_MIN }}
+          >
+            <span className="text-[10px] font-medium text-gold-dark truncate px-1">+ Nuevo turno</span>
+          </div>
+        )}
+        {positioned.map(({ appt, column, columnCount, topMinutes, heightMinutes }) => (
+          <button
+            key={appt.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect(appt);
+            }}
+            className={`absolute overflow-hidden rounded-md border-l-4 px-1.5 py-0.5 text-left text-xs leading-tight hover:brightness-95 ${STATUS_BLOCK_CLASSES[appt.status]}`}
+            style={{
+              top: topMinutes * PX_PER_MIN,
+              height: heightMinutes * PX_PER_MIN - 2,
+              left: `${(column / columnCount) * 100}%`,
+              width: `${100 / columnCount}%`,
+            }}
+          >
+            <p className="font-medium truncate">{appt.clientName}</p>
+            <p className="truncate">{appt.service?.name ?? "—"}</p>
+            <p className="truncate">
+              {appt.startTime}–{appt.endTime}
+            </p>
+          </button>
+        ))}
       </div>
     </div>
   );
