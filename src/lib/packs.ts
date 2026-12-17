@@ -7,6 +7,7 @@ import type {
   Service,
 } from "@/lib/db-types";
 import { isSlotStillAvailable, minutesToTime, timeToMinutes } from "@/lib/availability";
+import { transfersNetCents } from "@/lib/payments";
 
 /** Sesiones del pack que todavía ocupan un cupo (no canceladas). */
 export function activePackSessions(db: DbShape, packId: string): Appointment[] {
@@ -29,11 +30,20 @@ export function completedPackSessionsCount(db: DbShape, packId: string): number 
   return db.appointments.filter((a) => a.packId === packId && a.status === "COMPLETED").length;
 }
 
-/** Total abonado del pack: suma de sus pagos registrados. Nunca se guarda aparte. */
-export function packPaidCents(db: DbShape, packId: string): number {
+/** Suma bruta de pagos del pack (pagos − devoluciones), SIN traslados. */
+export function rawPackPaidCents(db: DbShape, packId: string): number {
   return db.packPayments
     .filter((p) => p.packId === packId)
-    .reduce((sum, p) => sum + p.amountCents, 0);
+    .reduce((sum, p) => sum + (p.kind === "REFUND" ? -p.amountCents : p.amountCents), 0);
+}
+
+/**
+ * Total abonado del pack: suma de sus pagos registrados (pagos menos
+ * devoluciones) más los traslados de saldo entrantes/salientes hacia/desde
+ * otro turno, pack o saldo a favor de la clienta. Nunca se guarda aparte.
+ */
+export function packPaidCents(db: DbShape, packId: string): number {
+  return rawPackPaidCents(db, packId) + transfersNetCents(db, "PACK", packId);
 }
 
 /** Saldo pendiente = precio total - abonado. Siempre calculado, nunca guardado. */
@@ -188,8 +198,10 @@ export function registerPackPayment(
     amountCents: input.amountCents,
     paymentDate: input.paymentDate,
     method: input.method,
+    kind: "PAYMENT",
     notes: input.notes || null,
     createdAt: new Date().toISOString(),
+    editedAt: null,
   };
   db.packPayments.push(payment);
   pack.updatedAt = new Date().toISOString();

@@ -60,6 +60,8 @@ export function makeDb(services: Service[] = [], bufferMinutes = 0): DbShape {
     appointments: [],
     packs: [],
     packPayments: [],
+    payments: [],
+    paymentTransfers: [],
     settings: {
       bufferMinutes,
       businessName: "Negocio de Prueba",

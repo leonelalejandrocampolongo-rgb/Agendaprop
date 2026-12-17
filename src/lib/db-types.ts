@@ -96,12 +96,62 @@ export type Pack = {
 
 export type PackPaymentMethod = "CASH" | "TRANSFER" | "MERCADOPAGO" | "OTHER";
 
+/** "REFUND" resta del total abonado (devolución), nunca se borra una fila. */
+export type PaymentKind = "PAYMENT" | "REFUND";
+
 export type PackPayment = {
   id: string;
   packId: string;
   amountCents: number;
   paymentDate: string; // "YYYY-MM-DD"
   method: PackPaymentMethod;
+  kind: PaymentKind;
+  notes: string | null;
+  createdAt: string;
+  /** Se completa cuando se corrige un pago ya cargado (nunca se borra). */
+  editedAt: string | null;
+};
+
+/** "CREDIT" = saldo a favor de una clienta, todavía sin asignar a un tratamiento. */
+export type PaymentTargetType = "APPOINTMENT" | "CREDIT";
+
+/**
+ * Pago de un turno suelto o alta de saldo a favor de una clienta. Reemplaza
+ * `Appointment.depositPaidCents` como fuente de verdad: cada pago es una
+ * fila nueva que se suma a las anteriores, nunca las pisa.
+ */
+export type Payment = {
+  id: string;
+  targetType: PaymentTargetType;
+  /** appointmentId, o el teléfono normalizado (solo dígitos) si targetType es CREDIT. */
+  targetId: string;
+  amountCents: number;
+  kind: PaymentKind;
+  date: string; // "YYYY-MM-DD"
+  method: PackPaymentMethod;
+  /** Concepto + referencia de comprobante, en un solo campo de texto libre. */
+  notes: string | null;
+  createdAt: string;
+  editedAt: string | null;
+};
+
+export type TransferTargetType = "APPOINTMENT" | "PACK" | "CREDIT";
+
+/**
+ * Traslado de dinero ya recibido entre dos "cuentas" (turno, pack o saldo
+ * libre de una clienta). Nunca es un ingreso nuevo: solo mueve saldo de un
+ * lado a otro, y queda un registro permanente de origen y destino. El saldo
+ * disponible de cada cuenta se calcula siempre a partir de estos registros,
+ * nunca se guarda aparte.
+ */
+export type PaymentTransfer = {
+  id: string;
+  fromType: TransferTargetType;
+  fromId: string;
+  toType: TransferTargetType;
+  toId: string;
+  amountCents: number;
+  date: string; // "YYYY-MM-DD"
   notes: string | null;
   createdAt: string;
 };
@@ -133,5 +183,7 @@ export type DbShape = {
   appointments: Appointment[];
   packs: Pack[];
   packPayments: PackPayment[];
+  payments: Payment[];
+  paymentTransfers: PaymentTransfer[];
   settings: Settings;
 };

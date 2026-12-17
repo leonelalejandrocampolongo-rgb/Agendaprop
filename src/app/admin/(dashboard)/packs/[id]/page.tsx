@@ -37,6 +37,7 @@ type Payment = {
   paymentDate: string;
   method: string;
   notes: string | null;
+  editedAt: string | null;
 };
 
 type Slot = { start: string; end: string };
@@ -72,6 +73,12 @@ export default function PackDetailPage({
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [paymentMethod, setPaymentMethod] = useState("TRANSFER");
+
+  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editMethod, setEditMethod] = useState("TRANSFER");
+  const [editNotes, setEditNotes] = useState("");
 
   const [showScheduleForm, setShowScheduleForm] = useState(false);
   const [scheduleDate, setScheduleDate] = useState("");
@@ -135,6 +142,44 @@ export default function PackDetailPage({
     }
     setPaymentAmount("");
     setShowPaymentForm(false);
+    await load();
+  }
+
+  function startEditPayment(p: Payment) {
+    setEditingPaymentId(p.id);
+    setEditAmount(String(p.amountCents / 100));
+    setEditDate(p.paymentDate);
+    setEditMethod(p.method);
+    setEditNotes(p.notes ?? "");
+    setError(null);
+  }
+
+  async function saveEditPayment(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const amount = Number(editAmount.replace(",", "."));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError("Ingresá un monto válido.");
+      return;
+    }
+    setBusy(true);
+    const res = await fetch(`/api/admin/packs/${id}/payments/${editingPaymentId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        amountCents: Math.round(amount * 100),
+        paymentDate: editDate,
+        method: editMethod,
+        notes: editNotes.trim() || null,
+      }),
+    });
+    setBusy(false);
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      setError(data?.error || "No se pudo guardar el cambio.");
+      return;
+    }
+    setEditingPaymentId(null);
     await load();
   }
 
@@ -295,15 +340,82 @@ export default function PackDetailPage({
 
         {payments.length > 0 && (
           <ul className="divide-y divide-nude text-sm">
-            {payments.map((p) => (
-              <li key={p.id} className="py-2 flex justify-between">
-                <span className="text-taupe">
-                  {formatDateLong(p.paymentDate)} ·{" "}
-                  {PAYMENT_METHODS.find((m) => m.value === p.method)?.label ?? p.method}
-                </span>
-                <span className="text-cocoa font-medium">{formatPrice(p.amountCents)}</span>
-              </li>
-            ))}
+            {payments.map((p) =>
+              editingPaymentId === p.id ? (
+                <li key={p.id} className="py-3">
+                  <form onSubmit={saveEditPayment} className="space-y-2">
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        value={editAmount}
+                        onChange={(e) => setEditAmount(e.target.value)}
+                        className="rounded-lg border border-taupe/30 px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="date"
+                        value={editDate}
+                        onChange={(e) => setEditDate(e.target.value)}
+                        className="rounded-lg border border-taupe/30 px-3 py-2 text-sm"
+                      />
+                      <select
+                        value={editMethod}
+                        onChange={(e) => setEditMethod(e.target.value)}
+                        className="rounded-lg border border-taupe/30 px-3 py-2 text-sm"
+                      >
+                        {PAYMENT_METHODS.map((m) => (
+                          <option key={m.value} value={m.value}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <input
+                      type="text"
+                      value={editNotes}
+                      onChange={(e) => setEditNotes(e.target.value)}
+                      placeholder="Nota / comprobante (opcional)"
+                      className="w-full rounded-lg border border-taupe/30 px-3 py-2 text-sm"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="rounded-full bg-gold px-4 py-1.5 text-sm font-medium text-white hover:bg-gold-dark disabled:opacity-60"
+                      >
+                        Guardar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPaymentId(null)}
+                        className="rounded-full border border-taupe/30 px-4 py-1.5 text-sm text-taupe"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </form>
+                </li>
+              ) : (
+                <li key={p.id} className="py-2 flex items-center justify-between gap-2">
+                  <span className="text-taupe">
+                    {formatDateLong(p.paymentDate)} ·{" "}
+                    {PAYMENT_METHODS.find((m) => m.value === p.method)?.label ?? p.method}
+                    {p.notes && ` · ${p.notes}`}
+                    {p.editedAt && " (editado)"}
+                  </span>
+                  <span className="flex items-center gap-2 shrink-0">
+                    <span className="text-cocoa font-medium">{formatPrice(p.amountCents)}</span>
+                    <button
+                      onClick={() => startEditPayment(p)}
+                      className="text-xs text-gold-dark hover:underline"
+                    >
+                      Editar
+                    </button>
+                  </span>
+                </li>
+              ),
+            )}
           </ul>
         )}
 

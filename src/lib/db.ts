@@ -16,6 +16,8 @@ const EMPTY_DB: DbShape = {
   appointments: [],
   packs: [],
   packPayments: [],
+  payments: [],
+  paymentTransfers: [],
   // Estos valores por defecto reproducen lo que hoy está fijo en el código
   // para que un negocio ya en producción no note ningún cambio hasta que
   // alguien edite Configuración.

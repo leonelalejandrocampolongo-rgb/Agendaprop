@@ -219,10 +219,7 @@ export default function CalendarioPage() {
         <AppointmentDetailModal
           appointment={selected}
           onClose={() => setSelected(null)}
-          onChanged={() => {
-            loadAppointments();
-            setSelected(null);
-          }}
+          onChanged={loadAppointments}
         />
       )}
     </div>

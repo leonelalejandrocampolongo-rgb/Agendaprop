@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAdminSession, unauthorized } from "@/lib/api-helpers";
+import { appointmentPaymentSummary } from "@/lib/payments";
 
 export async function GET(request: NextRequest) {
   if (!(await requireAdminSession())) return unauthorized();
@@ -32,6 +33,7 @@ export async function GET(request: NextRequest) {
     .map((a) => ({
       ...a,
       service: db.services.find((s) => s.id === a.serviceId) ?? null,
+      ...appointmentPaymentSummary(db, a),
     }))
     .sort((a, b) =>
       a.date === b.date

@@ -5,6 +5,7 @@ import { LogoutButton } from "@/components/logout-button";
 const NAV = [
   { href: "/admin", label: "Resumen" },
   { href: "/admin/turnos", label: "Turnos" },
+  { href: "/admin/clientas", label: "Clientas" },
   { href: "/admin/calendario", label: "Calendario" },
   { href: "/admin/packs", label: "Packs" },
   { href: "/admin/servicios", label: "Servicios" },
