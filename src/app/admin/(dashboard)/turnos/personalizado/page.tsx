@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -11,12 +11,21 @@ const PAYMENT_METHODS = [
   { value: "OTHER", label: "Otro" },
 ];
 
+type ClientSummary = {
+  phone: string;
+  displayPhone: string;
+  name: string;
+  email: string | null;
+};
+
 export default function TurnoPersonalizadoPage() {
   const router = useRouter();
 
   const [clientName, setClientName] = useState("");
   const [clientPhone, setClientPhone] = useState("");
   const [clientEmail, setClientEmail] = useState("");
+  const [suggestions, setSuggestions] = useState<ClientSummary[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
   const [treatmentName, setTreatmentName] = useState("");
   const [description, setDescription] = useState("");
   const [durationMinutes, setDurationMinutes] = useState("60");
@@ -39,6 +48,27 @@ export default function TurnoPersonalizadoPage() {
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const q = clientName.trim();
+    if (q.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    const handle = setTimeout(() => {
+      fetch(`/api/admin/clients?q=${encodeURIComponent(q)}`)
+        .then((r) => r.json())
+        .then((data) => setSuggestions(data.clients ?? []));
+    }, 250);
+    return () => clearTimeout(handle);
+  }, [clientName]);
+
+  function selectClient(c: ClientSummary) {
+    setClientName(c.name);
+    setClientPhone(c.displayPhone);
+    setClientEmail(c.email ?? "");
+    setShowSuggestions(false);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -149,16 +179,39 @@ export default function TurnoPersonalizadoPage() {
         className="rounded-xl border border-nude bg-white p-5 space-y-4"
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
+          <div className="relative">
             <label htmlFor="ct-client-name" className="block text-sm text-taupe mb-1">Cliente</label>
             <input
               id="ct-client-name"
               type="text"
               required
+              autoComplete="off"
               value={clientName}
-              onChange={(e) => setClientName(e.target.value)}
+              onChange={(e) => {
+                setClientName(e.target.value);
+                setShowSuggestions(true);
+              }}
+              onFocus={() => setShowSuggestions(true)}
+              onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
               className="w-full rounded-lg border border-taupe/30 px-3 py-2"
             />
+            {showSuggestions && suggestions.length > 0 && (
+              <ul className="absolute z-10 mt-1 w-full rounded-lg border border-nude bg-white shadow-lg max-h-40 overflow-y-auto">
+                {suggestions.map((c) => (
+                  <li key={c.phone}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => selectClient(c)}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-nude/50"
+                    >
+                      <span className="font-medium text-cocoa">{c.name}</span>{" "}
+                      <span className="text-taupe">· {c.displayPhone}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <div>
             <label htmlFor="ct-client-phone" className="block text-sm text-taupe mb-1">Teléfono</label>
